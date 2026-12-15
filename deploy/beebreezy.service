@@ -1,0 +1,34 @@
+[Unit]
+Description=BeeBreezy air-purifier Pi service
+# Wait for the network so the first Firestore writes have a chance to succeed
+# (the offline queue covers later drops).
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/beebreezy
+
+# Configuration (including GOOGLE_APPLICATION_CREDENTIALS) comes from .env.
+# systemd reads KEY=VALUE lines; the format matches .env.example.
+EnvironmentFile=/home/pi/beebreezy/.env
+
+ExecStart=/home/pi/beebreezy/.venv/bin/python -m backend.main
+
+# Restart on crash, but back off so a hard failure doesn't spin.
+Restart=on-failure
+RestartSec=5
+
+# Graceful shutdown: SIGTERM triggers the service's clean shutdown, which
+# drains the offline queue and stops worker threads. Give it time.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# Basic hardening.
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

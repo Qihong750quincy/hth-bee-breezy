@@ -1,0 +1,9 @@
+# BeeBreezy Pi service dependencies
+# Pin major/minor for reproducible installs on the Pi.
+google-cloud-firestore==2.19.0
+google-cloud-storage==2.18.2
+opencv-python-headless==4.10.0.84
+python-dotenv==1.0.1
+
+# Test-only (installed everywhere for simplicity; safe to keep off the Pi)
+pytest==8.3.3

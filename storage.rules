@@ -1,0 +1,22 @@
+rules_version = '2';
+
+// BeeBreezy Cloud Storage security rules.
+//
+// As with Firestore, the Pi uses a service account that bypasses these rules,
+// so it can upload photos. Clients get read-only access to photos and nothing
+// else.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Signed-in users may read uploaded photos.
+    match /robots/{robotId}/photos/{photo=**} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // Deny all other client access.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
