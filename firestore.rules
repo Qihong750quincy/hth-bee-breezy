@@ -1,0 +1,75 @@
+rules_version = '2';
+
+// BeeBreezy Firestore security rules.
+//
+// The Pi service authenticates with a service account and uses the Admin/server
+// SDK, which BYPASSES these rules entirely. So everything the Pi writes
+// (telemetry, events, ai, robot doc, command status transitions, schedule
+// last_run_date) is allowed regardless of what is written here. These rules
+// constrain only the phone app (signed-in end users).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function validSchedule(d) {
+      return d.enabled is bool
+        && d.days is list
+        && d.days.size() > 0
+        && d.days.toSet().hasOnly(['MON','TUE','WED','THU','FRI','SAT','SUN'])
+        && d.time is string
+        && d.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && d.duration_min is int
+        && d.duration_min > 0
+        && d.duration_min <= 1440;
+    }
+
+    match /robots/{robotId} {
+      // Signed-in users may read the robot and all of its subcollections.
+      allow read: if signedIn();
+      // Clients never write the robot document itself (the Pi owns it).
+      allow write: if false;
+
+      match /telemetry/{docId} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+
+      match /events/{docId} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+
+      match /ai/{docId} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+
+      match /commands/{cmdId} {
+        allow read: if signedIn();
+        // The app may only enqueue the three supported command types, as pending.
+        allow create: if signedIn()
+          && request.resource.data.type in ['START', 'STOP', 'MANUAL_PURIFY', 'MANUAL_DRIVE']
+          && request.resource.data.status == 'pending'
+          && request.resource.data.created_at == request.time
+          && (request.resource.data.type != 'MANUAL_DRIVE'
+              || request.resource.data.params.direction in ['FORWARD', 'BACKWARD', 'LEFT', 'RIGHT']);
+        // Only the Pi transitions a command to done/rejected/failed.
+        allow update, delete: if false;
+      }
+
+      match /schedules/{schedId} {
+        allow read: if signedIn();
+        allow create, update: if signedIn() && validSchedule(request.resource.data);
+        allow delete: if signedIn();
+      }
+    }
+
+    // Deny everything else.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
